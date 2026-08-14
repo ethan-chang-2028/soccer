@@ -92,7 +92,13 @@
   #bracket-wrap { overflow-x: auto; padding: 20px 0; }
   #bracket-container { position: relative; display: inline-flex; gap: 60px; min-height: 200px; }
   svg.connectors { position: absolute; top: 0; left: 0; pointer-events: none; overflow: visible; }
-  .round-col { display: flex; flex-direction: column; justify-content: space-around; min-width: 190px; }
+  .round-col { display: flex; flex-direction: column; min-width: 190px; }
+  /* Only the match cards share the column's height, so every card sits in the
+     middle of its own equal slice of the bracket - each round's cards line up
+     with the midpoint of the two cards feeding them, and the rounds visibly
+     converge towards the final. The title stays pinned at the top instead of
+     drifting down with the cards. */
+  .round-body { flex: 1; display: flex; flex-direction: column; justify-content: space-around; }
   .round-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #888; text-align: center; margin-bottom: 8px; }
   .match-card {
     background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 8px 10px; font-size: 12px;
@@ -240,27 +246,49 @@ function hexFromIndex(i) { return "#" + i.toString(16).padStart(6, "0"); }
 let eloResetActive = true;
 function eloFromIndex(i) { return eloResetActive ? 0 : 300 + (hashInt(i) % 1701); }
 
+// Ratings for the procedurally generated (non-curated) hex colors. Curated
+// colors keep their rating on their masterPool object, which survives from
+// one tournament to the next; every other color is rebuilt from scratch on
+// each draw, so without this store their results were thrown away and only
+// the 148 named colors ever kept an Elo.
+const proceduralElo = new Map();
+function persistElo(t) {
+  if (t.index !== undefined) proceduralElo.set(t.index, t.elo);
+}
+
 function gauntletTeamAt(index) {
   if (curatedByIndex[index]) return curatedByIndex[index];
   const hex = hexFromIndex(index);
-  return { name: hex, hex, elo: eloFromIndex(index), gauntletTemp: true };
+  const elo = proceduralElo.has(index) ? proceduralElo.get(index) : eloFromIndex(index);
+  return { name: hex, hex, index, elo, gauntletTemp: true };
 }
 function randomHexIndex() { return Math.floor(Math.random() * 16777216); }
 
-// Builds the team pool for an interactive (group + bracket) tournament.
-// The curated list only has 148 named colors, so once a tournament needs
-// more teams than that, we extend into the full 16,777,216-color hex space
-// using the same procedural generator Gauntlet mode uses - "Ranked" merges
-// curated + a large sampled candidate set and takes the true top N by Elo;
-// "Friendly" draws N unique random hex colors directly.
-function buildPool(n, mode) {
-  if (n <= masterPool.length) {
-    return mode === "friendly"
-      ? shuffle(masterPool.slice()).slice(0, n)
-      : masterPool.slice().sort((a, b) => b.elo - a.elo).slice(0, n);
-  }
+// Every color that already carries a rating: the curated 148 plus each
+// procedural hex color that has played before. A saved rating is only
+// meaningful if the color can be drawn again, and a specific hex index is
+// essentially never re-sampled out of 16,777,216 - so rated colors are
+// always candidates, exactly like the named ones.
+function ratedPool() {
+  const pool = masterPool.slice();
+  proceduralElo.forEach((_, idx) => {
+    if (!curatedByIndex[idx]) pool.push(gauntletTeamAt(idx));
+  });
+  return pool;
+}
 
-  if (mode === "friendly") {
+// Builds the team pool for a tournament. Every draw, however small, mixes
+// freshly sampled colors from the full 16,777,216-color hex space in with
+// the rated ones, so a 4-team tournament can just as well be contested by
+// #a3f019 as by Crimson. "Ranked" then takes the top N by Elo out of that
+// candidate set, "Friendly" takes N at random.
+function buildPool(n, mode) {
+  const candidates = ratedPool();
+
+  // Above the rated pool's size a friendly draw is already all-random, so
+  // skip the candidate set and draw exactly the N colors needed - at the
+  // largest team counts a 4x candidate set would be millions of colors.
+  if (mode === "friendly" && n > candidates.length) {
     const seen = new Set();
     const chosen = [];
     while (chosen.length < n) {
@@ -272,18 +300,21 @@ function buildPool(n, mode) {
     return shuffle(chosen);
   }
 
-  // Ranked: sample a generous candidate set on top of the curated pool, then
-  // take the genuine top N by Elo from that combined set.
   const seen = new Set();
-  masterPool.forEach(t => seen.add(parseInt(t.hex.slice(1), 16)));
-  const candidates = masterPool.slice();
-  const sampleTarget = candidates.length + Math.max(n * 4, 4000);
+  candidates.forEach(t => seen.add(parseInt(t.hex.slice(1), 16)));
+  const sampleTarget = candidates.length + Math.max(n * 4, 64);
   while (candidates.length < sampleTarget) {
     const idx = randomHexIndex();
     if (seen.has(idx)) continue;
     seen.add(idx);
     candidates.push(gauntletTeamAt(idx));
   }
+  // Shuffle first so colors on equal Elo - all of them on a fresh page or
+  // right after a reset - are ordered at random rather than by the order
+  // they happen to sit in the candidate list, which always put the curated
+  // names first and kept generated colors out of small tournaments.
+  shuffle(candidates);
+  if (mode === "friendly") return candidates.slice(0, n);
   return candidates.sort((a, b) => b.elo - a.elo).slice(0, n);
 }
 
@@ -330,6 +361,7 @@ function playMatch(a, b, K, allowDraw = true) {
   // the rating was right before and right after this particular match.
   const eloBeforeA = a.elo, eloBeforeB = b.elo;
   a.elo += delta; b.elo -= delta;
+  persistElo(a); persistElo(b);
   const eloAfterA = a.elo, eloAfterB = b.elo;
   a.gf += ga; a.ga += gb; b.gf += gb; b.ga += ga;
   if (sa === 1) { a.w++; b.l++; a.pts += 3; }
@@ -367,10 +399,11 @@ function roundName(size) {
 
 function updateNote(mode, n) {
   const note = document.getElementById("rating-note");
+  const rated = masterPool.length + proceduralElo.size;
   if (mode === "friendly") {
-    note.textContent = `Friendly draw: ${n} colors picked completely at random from a pool of ${masterPool.length}. No seeding by strength \u2014 anyone could win. Elo still updates behind the scenes but stays hidden unless you open the rankings panel.`;
+    note.textContent = `Friendly draw: ${n} colors picked completely at random from the whole 16,777,216-color hex space (${rated} of them already rated). No seeding by strength \u2014 anyone could win. Elo still updates behind the scenes but stays hidden unless you open the rankings panel.`;
   } else {
-    note.textContent = `Ranked draw: the top ${n} colors by hidden Elo rating, from a pool of ${masterPool.length}. Favorites and underdogs exist, but ratings stay hidden unless you open the rankings panel.`;
+    note.textContent = `Ranked draw: the top ${n} colors by hidden Elo rating, out of the ${rated} rated colors plus a fresh sample of the 16,777,216-color hex space. Favorites and underdogs exist, but ratings stay hidden unless you open the rankings panel.`;
   }
 }
 
@@ -610,6 +643,9 @@ function resetEloToZero() {
   // masterPool alone missed them - their Elo stayed non-zero. Reset every
   // team actually in play directly.
   teams.forEach(t => { t.elo = 0; t.startElo = 0; });
+  // Drop the saved ratings of every procedural color seen so far, otherwise
+  // one that played in an earlier draw would come back at its old rating.
+  proceduralElo.clear();
 
   const knockoutVisible = !document.getElementById("stage-knockout").classList.contains("hidden");
   if (knockoutVisible) {
@@ -862,10 +898,10 @@ function renderFullBracket() {
   let cols = "";
   bracket.forEach((round, ri) => {
     const isLast = ri === bracket.length - 1;
-    let colHtml = `<div class="round-title">${round.name}</div>`;
-    round.pairs.forEach((pair, mi) => {
-      colHtml += matchCardHtml(pair, round.results[mi], `${ri}-${mi}`, round.nums[mi], `card-${ri}-${mi}`);
-    });
+    let bodyHtml = round.pairs.map((pair, mi) =>
+      matchCardHtml(pair, round.results[mi], `${ri}-${mi}`, round.nums[mi], `card-${ri}-${mi}`)
+    ).join("");
+    let colHtml = `<div class="round-title">${round.name}</div><div class="round-body">${bodyHtml}</div>`;
     if (isLast && bronzeMatch) {
       colHtml += `<div class="bronze-label">Bronze final</div>`;
       colHtml += matchCardHtml(bronzeMatch.pair, bronzeMatch.result, `bronze`, bronzeMatch.num, `card-bronze`);
@@ -893,8 +929,8 @@ function drawConnectors() {
   let paths = "";
 
   for (let ri = 0; ri < bracket.length - 1; ri++) {
-    const cards = document.querySelectorAll(`#round-col-${ri} .match-card`);
-    const nextCards = document.querySelectorAll(`#round-col-${ri + 1} .match-card`);
+    const cards = document.querySelectorAll(`#round-col-${ri} .round-body .match-card`);
+    const nextCards = document.querySelectorAll(`#round-col-${ri + 1} .round-body .match-card`);
     cards.forEach((card, i) => {
       const targetIdx = Math.floor(i / 2);
       const target = nextCards[targetIdx];
