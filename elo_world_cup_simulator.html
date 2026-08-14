@@ -277,21 +277,18 @@ function ratedPool() {
   return pool;
 }
 
-// Builds the team pool for a tournament. The rated pool is finite, so once a
-// tournament needs more teams than that, we extend into the full
-// 16,777,216-color hex space - "Ranked" merges the rated pool with a large
-// sampled candidate set and takes the true top N by Elo; "Friendly" draws N
-// unique random hex colors directly.
+// Builds the team pool for a tournament. Every draw, however small, mixes
+// freshly sampled colors from the full 16,777,216-color hex space in with
+// the rated ones, so a 4-team tournament can just as well be contested by
+// #a3f019 as by Crimson. "Ranked" then takes the top N by Elo out of that
+// candidate set, "Friendly" takes N at random.
 function buildPool(n, mode) {
-  const rated = ratedPool();
+  const candidates = ratedPool();
 
-  if (n <= rated.length) {
-    return mode === "friendly"
-      ? shuffle(rated).slice(0, n)
-      : rated.sort((a, b) => b.elo - a.elo).slice(0, n);
-  }
-
-  if (mode === "friendly") {
+  // Above the rated pool's size a friendly draw is already all-random, so
+  // skip the candidate set and draw exactly the N colors needed - at the
+  // largest team counts a 4x candidate set would be millions of colors.
+  if (mode === "friendly" && n > candidates.length) {
     const seen = new Set();
     const chosen = [];
     while (chosen.length < n) {
@@ -303,18 +300,21 @@ function buildPool(n, mode) {
     return shuffle(chosen);
   }
 
-  // Ranked: sample a generous candidate set on top of the rated pool, then
-  // take the genuine top N by Elo from that combined set.
   const seen = new Set();
-  const candidates = rated;
   candidates.forEach(t => seen.add(parseInt(t.hex.slice(1), 16)));
-  const sampleTarget = candidates.length + Math.max(n * 4, 4000);
+  const sampleTarget = candidates.length + Math.max(n * 4, 64);
   while (candidates.length < sampleTarget) {
     const idx = randomHexIndex();
     if (seen.has(idx)) continue;
     seen.add(idx);
     candidates.push(gauntletTeamAt(idx));
   }
+  // Shuffle first so colors on equal Elo - all of them on a fresh page or
+  // right after a reset - are ordered at random rather than by the order
+  // they happen to sit in the candidate list, which always put the curated
+  // names first and kept generated colors out of small tournaments.
+  shuffle(candidates);
+  if (mode === "friendly") return candidates.slice(0, n);
   return candidates.sort((a, b) => b.elo - a.elo).slice(0, n);
 }
 
@@ -399,11 +399,11 @@ function roundName(size) {
 
 function updateNote(mode, n) {
   const note = document.getElementById("rating-note");
-  const poolSize = masterPool.length + proceduralElo.size;
+  const rated = masterPool.length + proceduralElo.size;
   if (mode === "friendly") {
-    note.textContent = `Friendly draw: ${n} colors picked completely at random from a pool of ${poolSize}. No seeding by strength \u2014 anyone could win. Elo still updates behind the scenes but stays hidden unless you open the rankings panel.`;
+    note.textContent = `Friendly draw: ${n} colors picked completely at random from the whole 16,777,216-color hex space (${rated} of them already rated). No seeding by strength \u2014 anyone could win. Elo still updates behind the scenes but stays hidden unless you open the rankings panel.`;
   } else {
-    note.textContent = `Ranked draw: the top ${n} colors by hidden Elo rating, from a pool of ${poolSize}. Favorites and underdogs exist, but ratings stay hidden unless you open the rankings panel.`;
+    note.textContent = `Ranked draw: the top ${n} colors by hidden Elo rating, out of the ${rated} rated colors plus a fresh sample of the 16,777,216-color hex space. Favorites and underdogs exist, but ratings stay hidden unless you open the rankings panel.`;
   }
 }
 
