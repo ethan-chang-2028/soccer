@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Elo World Cup Simulator</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    max-width: 1200px;
+    margin: 40px auto;
+    padding: 0 20px;
+    color: #1a1a1a;
+    background: #fafaf8;
+  }
+  h1 { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+  .note { font-size: 13px; color: #777; margin-bottom: 8px; }
+  .setup-row { display: flex; align-items: center; gap: 10px; margin: 16px 0 24px; flex-wrap: wrap; }
+  .setup-row label { font-size: 13px; color: #555; }
+  select {
+    font-size: 14px; padding: 6px 8px; border-radius: 6px; border: 1px solid #ccc; background: #fff;
+  }
+  button {
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    padding: 10px 16px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  button:hover { background: #f0f0ee; }
+  button:disabled { opacity: 0.5; cursor: default; }
+
+  .groups-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-bottom: 24px; }
+  .group-card { background: #fff; border: 1px solid #e2e2dd; border-radius: 10px; padding: 16px; }
+  .group-card h2 { font-size: 16px; font-weight: 700; margin: 0 0 10px; text-align: center; }
+  table.standings { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.standings th, table.standings td { padding: 5px 3px; text-align: center; }
+  table.standings th { color: #999; font-weight: 500; font-size: 10px; text-transform: uppercase; border-bottom: 1px solid #ddd; }
+  table.standings td.team-cell { text-align: left; font-weight: 600; font-size: 13px; }
+  table.standings tr.qualified { background: #eaf7ee; }
+  table.standings tr.not-qualified td { color: #999; }
+  .badge {
+    display: inline-block;
+    width: 14px; height: 14px; border-radius: 4px;
+    border: 1px solid rgba(0,0,0,0.25);
+    vertical-align: middle;
+  }
+
+  #rankings-panel {
+    background: #fff; border: 1px solid #e2e2dd; border-radius: 10px;
+    padding: 16px; margin-bottom: 20px; max-height: 480px; overflow-y: auto;
+  }
+  #rankings-panel h2 { font-size: 14px; font-weight: 700; margin: 0 0 6px; }
+  #rankings-panel .panel-note { font-size: 11px; color: #999; margin-bottom: 10px; }
+  .rank-row {
+    display: flex; align-items: center; gap: 10px; padding: 6px 2px;
+    border-bottom: 1px solid #f0f0ee; font-size: 13px;
+  }
+  .rank-num { width: 26px; color: #999; font-size: 12px; text-align: right; }
+  .rank-name { flex: 1; font-weight: 600; }
+  .rank-hex { width: 66px; color: #aaa; font-size: 11px; font-family: monospace; }
+  .rank-elo { font-weight: 700; width: 50px; text-align: right; }
+  .rank-delta { width: 60px; text-align: right; font-size: 11px; }
+  #reset-status { font-size: 12px; color: #999; }
+
+  .matches-label { font-size: 12px; font-weight: 600; color: #555; margin: 14px 0 8px; text-transform: uppercase; letter-spacing: 0.03em; }
+  .fixture-row { display: flex; align-items: center; justify-content: space-between; font-size: 13px; padding: 6px 0; border-bottom: 1px solid #f0f0ee; gap: 8px; }
+  .fixture-team { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+  .fixture-team.right { flex-direction: row-reverse; text-align: right; }
+  .fixture-score { display: flex; align-items: center; gap: 6px; font-weight: 700; min-width: 56px; justify-content: center; }
+  .fixture-score .dash { color: #bbb; font-weight: 400; }
+  .fixture-sim { font-size: 11px; padding: 3px 8px; }
+
+  .stage-controls { display: flex; gap: 8px; margin-top: 8px; }
+  .stage-controls button { flex: 1; }
+
+  .view-toggle { display: flex; gap: 6px; margin-bottom: 14px; }
+  .view-toggle button { padding: 6px 12px; font-size: 12px; }
+  .view-toggle button.active { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+
+  .round-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .round-nav-label { font-size: 15px; font-weight: 700; text-align: center; }
+  .round-nav-sub { font-size: 11px; font-weight: 400; color: #999; display: block; }
+  .round-nav button { min-width: 90px; }
+
+  .round-view-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .round-view-grid .match-card, #stage-knockout .bronze-label + .match-card { margin: 0; }
+  .pre-elo { font-size: 11px; color: #999; font-weight: 400; }
+
+  #bracket-wrap { overflow-x: auto; padding: 20px 0; }
+  #bracket-container { position: relative; display: inline-flex; gap: 60px; min-height: 200px; }
+  svg.connectors { position: absolute; top: 0; left: 0; pointer-events: none; overflow: visible; }
+  .round-col { display: flex; flex-direction: column; justify-content: space-around; min-width: 190px; }
+  .round-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #888; text-align: center; margin-bottom: 8px; }
+  .match-card {
+    background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 8px 10px; font-size: 12px;
+    margin: 6px 0; position: relative; z-index: 1;
+  }
+  .match-num { font-size: 10px; color: #aaa; margin-bottom: 4px; }
+  .match-team-row { display: flex; align-items: center; justify-content: space-between; padding: 2px 0; }
+  .match-team-row .tname { display: flex; align-items: center; gap: 5px; }
+  .match-team-row.winner { font-weight: 700; }
+  .match-team-row.loser { color: #999; }
+  .match-team-row.tbd .tname { color: #bbb; }
+  .match-card button { width: 100%; margin-top: 6px; font-size: 11px; padding: 4px; }
+  .final-col { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; }
+  .final-col .match-card { min-width: 190px; border-color: #d9b84a; }
+  .bronze-label { font-size: 11px; color: #888; text-align: center; }
+
+  #stage-gauntlet { background: #fff; border: 1px solid #e2e2dd; border-radius: 10px; padding: 20px; }
+  #stage-gauntlet .gauntlet-note { font-size: 13px; color: #666; margin-bottom: 14px; line-height: 1.5; }
+  #stage-gauntlet .gauntlet-status { font-size: 13px; color: #888; margin-bottom: 10px; }
+  .gauntlet-path .fixture-row:last-child { border-bottom: none; }
+  .gauntlet-path .fixture-team.champ-side { font-weight: 700; }
+
+  #champion { text-align: center; padding: 30px 0; }
+  #champion .label { font-size: 13px; color: #777; }
+  #champion .name { font-size: 30px; font-weight: 700; margin: 6px 0; }
+  #champion .sub { font-size: 13px; color: #999; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+
+<h1>Elo World Cup simulator</h1>
+<p class="note" id="rating-note">Loading...</p>
+
+<div class="setup-row">
+  <label for="team-count">Teams:</label>
+  <select id="team-count" onchange="setup()">
+    <option value="4">4 (1 group)</option>
+    <option value="8" selected>8 (2 groups)</option>
+    <option value="16">16 (4 groups)</option>
+    <option value="32">32 (8 groups)</option>
+    <option value="64">64 (16 groups)</option>
+    <option value="128">128 (32 groups)</option>
+    <option value="256">256 (64 groups)</option>
+    <option value="512">512 (128 groups)</option>
+    <option value="1024">1,024 (256 groups)</option>
+    <option value="2048">2,048 (512 groups)</option>
+    <option value="4096">4,096 (1,024 groups)</option>
+    <option value="8192">8,192 (2,048 groups)</option>
+    <option value="16384">16,384 (4,096 groups)</option>
+    <option value="32768">32,768 (8,192 groups)</option>
+    <option value="65536">65,536 (16,384 groups)</option>
+    <option value="131072">131,072 (32,768 groups)</option>
+    <option value="262144">262,144 (65,536 groups)</option>
+    <option value="524288">524,288 (131,072 groups)</option>
+    <option value="1048576">1,048,576 (262,144 groups)</option>
+    <option value="2097152">2,097,152 (524,288 groups)</option>
+    <option value="4194304">4,194,304 (1,048,576 groups)</option>
+    <option value="8388608">8,388,608 (2,097,152 groups)</option>
+    <option value="16777216">16,777,216 (all hex colors, 4,194,304 groups)</option>
+  </select>
+  <label for="tournament-mode">Mode:</label>
+  <select id="tournament-mode" onchange="setup()">
+    <option value="ranked" selected>Ranked (top colors)</option>
+    <option value="friendly">Friendly (random draw)</option>
+  </select>
+  <button onclick="toggleRankings()" id="rankings-btn">Show Elo rankings</button>
+  <button onclick="resetEloToZero()" id="reset-elo-btn">Reset Elo to 0</button>
+  <span id="reset-status"></span>
+</div>
+
+<div id="rankings-panel" class="hidden"></div>
+
+<div id="stage-groups"></div>
+<div id="champion" class="hidden"></div>
+<div id="stage-knockout" class="hidden"></div>
+<div id="stage-gauntlet" class="hidden"></div>
+
+<script>
+// Every named CSS color mapped to its literal hex code - used for every badge/swatch.
+const HEX_MAP = {aliceblue:"#f0f8ff",antiquewhite:"#faebd7",aqua:"#00ffff",aquamarine:"#7fffd4",azure:"#f0ffff",beige:"#f5f5dc",bisque:"#ffe4c4",black:"#000000",blanchedalmond:"#ffebcd",blue:"#0000ff",blueviolet:"#8a2be2",brown:"#a52a2a",burlywood:"#deb887",cadetblue:"#5f9ea0",chartreuse:"#7fff00",chocolate:"#d2691e",coral:"#ff7f50",cornflowerblue:"#6495ed",cornsilk:"#fff8dc",crimson:"#dc143c",cyan:"#00ffff",darkblue:"#00008b",darkcyan:"#008b8b",darkgoldenrod:"#b8860b",darkgray:"#a9a9a9",darkgreen:"#006400",darkgrey:"#a9a9a9",darkkhaki:"#bdb76b",darkmagenta:"#8b008b",darkolivegreen:"#556b2f",darkorange:"#ff8c00",darkorchid:"#9932cc",darkred:"#8b0000",darksalmon:"#e9967a",darkseagreen:"#8fbc8f",darkslateblue:"#483d8b",darkslategray:"#2f4f4f",darkslategrey:"#2f4f4f",darkturquoise:"#00ced1",darkviolet:"#9400d3",deeppink:"#ff1493",deepskyblue:"#00bfff",dimgray:"#696969",dimgrey:"#696969",dodgerblue:"#1e90ff",firebrick:"#b22222",floralwhite:"#fffaf0",forestgreen:"#228b22",fuchsia:"#ff00ff",gainsboro:"#dcdcdc",ghostwhite:"#f8f8ff",gold:"#ffd700",goldenrod:"#daa520",gray:"#808080",green:"#008000",greenyellow:"#adff2f",grey:"#808080",honeydew:"#f0fff0",hotpink:"#ff69b4",indianred:"#cd5c5c",indigo:"#4b0082",ivory:"#fffff0",khaki:"#f0e68c",lavender:"#e6e6fa",lavenderblush:"#fff0f5",lawngreen:"#7cfc00",lemonchiffon:"#fffacd",lightblue:"#add8e6",lightcoral:"#f08080",lightcyan:"#e0ffff",lightgoldenrodyellow:"#fafad2",lightgray:"#d3d3d3",lightgreen:"#90ee90",lightgrey:"#d3d3d3",lightpink:"#ffb6c1",lightsalmon:"#ffa07a",lightseagreen:"#20b2aa",lightskyblue:"#87cefa",lightslategray:"#778899",lightslategrey:"#778899",lightsteelblue:"#b0c4de",lightyellow:"#ffffe0",lime:"#00ff00",limegreen:"#32cd32",linen:"#faf0e6",magenta:"#ff00ff",maroon:"#800000",mediumaquamarine:"#66cdaa",mediumblue:"#0000cd",mediumorchid:"#ba55d3",mediumpurple:"#9370db",mediumseagreen:"#3cb371",mediumslateblue:"#7b68ee",mediumspringgreen:"#00fa9a",mediumturquoise:"#48d1cc",mediumvioletred:"#c71585",midnightblue:"#191970",mintcream:"#f5fffa",mistyrose:"#ffe4e1",moccasin:"#ffe4b5",navajowhite:"#ffdead",navy:"#000080",oldlace:"#fdf5e6",olive:"#808000",olivedrab:"#6b8e23",orange:"#ffa500",orangered:"#ff4500",orchid:"#da70d6",palegoldenrod:"#eee8aa",palegreen:"#98fb98",paleturquoise:"#afeeee",palevioletred:"#db7093",papayawhip:"#ffefd5",peachpuff:"#ffdab9",peru:"#cd853f",pink:"#ffc0cb",plum:"#dda0dd",powderblue:"#b0e0e6",purple:"#800080",rebeccapurple:"#663399",red:"#ff0000",rosybrown:"#bc8f8f",royalblue:"#4169e1",saddlebrown:"#8b4513",salmon:"#fa8072",sandybrown:"#f4a460",seagreen:"#2e8b57",seashell:"#fff5ee",sienna:"#a0522d",silver:"#c0c0c0",skyblue:"#87ceeb",slateblue:"#6a5acd",slategray:"#708090",slategrey:"#708090",snow:"#fffafa",springgreen:"#00ff7f",steelblue:"#4682b4",tan:"#d2b48c",teal:"#008080",thistle:"#d8bfd8",tomato:"#ff6347",turquoise:"#40e0d0",violet:"#ee82ee",wheat:"#f5deb3",white:"#ffffff",whitesmoke:"#f5f5f5",yellow:"#ffff00",yellowgreen:"#9acd32"};
+
+// name (css keyword) + fixed base Elo rating. Sorted descending, 148 colors total.
+const rawPool = [["crimson",2259],["royalblue",2173],["forestgreen",2125],["darkorange",2070],["mediumorchid",2003],["teal",1995],["goldenrod",1993],["firebrick",1971],["steelblue",1951],["seagreen",1948],["chocolate",1940],["indigo",1928],["tomato",1925],["cadetblue",1915],["olivedrab",1913],["darkviolet",1900],["coral",1895],["dodgerblue",1880],["mediumseagreen",1875],["sienna",1869],["orchid",1864],["darkcyan",1859],["darkgoldenrod",1850],["mediumvioletred",1830],["cornflowerblue",1810],["limegreen",1800],["darkorchid",1790],["salmon",1780],["slateblue",1770],["darkkhaki",1750],["hotpink",1740],["darkslateblue",1720],["tan",1710],["mediumpurple",1700],["lightseagreen",1695],["indianred",1690],["darkturquoise",1685],["rosybrown",1675],["mediumturquoise",1665],["palevioletred",1655],["darkolivegreen",1645],["peru",1635],["deeppink",1625],["darkseagreen",1615],["orangered",1605],["darkmagenta",1595],["yellowgreen",1585],["brown",1575],["midnightblue",1565],["darkgreen",1555],["maroon",1545],["navy",1535],["olive",1525],["purple",1515],["darkblue",1505],["darkred",1495],["saddlebrown",1485],["darkslategray",1475],["mediumblue",1465],["darkgray",1455],["dimgray",1445],["slategray",1435],["lightslategray",1425],["gray",1415],["turquoise",1405],["springgreen",1395],["mediumspringgreen",1385],["aquamarine",1375],["lightgreen",1365],["palegreen",1355],["greenyellow",1345],["chartreuse",1335],["skyblue",1325],["lightskyblue",1315],["lightblue",1305],["powderblue",1295],["paleturquoise",1285],["lightcyan",1275],["lightsteelblue",1265],["thistle",1255],["plum",1245],["violet",1235],["lavender",1225],["pink",1215],["lightpink",1205],["lightcoral",1195],["lightsalmon",1185],["peachpuff",1175],["navajowhite",1165],["moccasin",1155],["khaki",1145],["palegoldenrod",1135],["wheat",1125],["burlywood",1115],["sandybrown",1105],["gold",1095],["orange",1085],["yellow",1075],["magenta",1065],["fuchsia",1055],["cyan",1045],["lime",1035],["blue",1025],["green",1015],["red",1005],["aqua",995],["blueviolet",985],["deepskyblue",975],["mediumaquamarine",965],["lightgoldenrodyellow",955],["lightyellow",945],["lawngreen",935],["darkslategrey",925],["dimgrey",915],["mistyrose",905],["bisque",895],["cornsilk",885],["antiquewhite",875],["blanchedalmond",865],["papayawhip",855],["lemonchiffon",845],["gainsboro",825],["silver",825],["lightgray",815],["whitesmoke",805],["seashell",795],["linen",785],["oldlace",775],["aliceblue",765],["azure",755],["beige",745],["black",735],["darkgrey",725],["darksalmon",715],["floralwhite",705],["ghostwhite",695],["grey",685],["honeydew",675],["ivory",665],["lavenderblush",655],["lightgrey",645],["lightslategrey",635],["mediumslateblue",625],["mintcream",615],["rebeccapurple",605],["slategrey",595],["snow",585],["white",575]];
+const masterPool = rawPool.map(([color, elo]) => ({
+  name: color.charAt(0).toUpperCase() + color.slice(1),
+  color,
+  hex: HEX_MAP[color] || color,
+  // Every team starts at 0 Elo when first created - rawPool's second value
+  // is unused for the initial rating now (kept only as historical data),
+  // so a fresh page load looks exactly like a post-reset state.
+  elo: 0
+}));
+
+function colorBadge(t) {
+  return `<span class="badge" style="background:${t.hex};"></span>`;
+}
+
+let teams = [];
+let allFixtures = [];
+let playedMap = {};
+let bracket = [];
+let bronzeMatch = null;
+let groupNames = [];
+let matchCounter = 0;
+let currentMode = "ranked";
+const GROUP_PAGE_SIZE = 20;
+let groupsRenderedCount = 0;
+
+// Above this many teams, a real "groups + rendered bracket" UI is not
+// something a browser can build (millions of DOM nodes) or a person could
+// scroll through, so we switch to Gauntlet mode: the whole tournament is
+// simulated instantly in memory as one long chain of title defenses, and we
+// only show the champion's own path plus a running tally.
+const INTERACTIVE_MAX = 2048;
+
+// Fast lookup from a hex integer (0..16,777,215) back to a curated master-
+// pool team, so any of our 148 named colors that come up mid-gauntlet keep
+// their name and (persisted) Elo instead of being treated as anonymous hex.
+let curatedByIndex = null;
+function buildCuratedIndex() {
+  curatedByIndex = {};
+  masterPool.forEach(t => { curatedByIndex[parseInt(t.hex.slice(1), 16)] = t; });
+}
+
+function hashInt(i) {
+  let x = i | 0;
+  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+  x = x ^ (x >>> 16);
+  return x >>> 0;
+}
+function hexFromIndex(i) { return "#" + i.toString(16).padStart(6, "0"); }
+// Deterministic pseudo-Elo for the 16,777,068 hex colors that aren't part of
+// the curated 148 - same color always starts at the same rating, generated
+// on the fly instead of stored (storing all 16.7M would be a multi-gigabyte
+// file no browser could load).
+// If "Reset Elo to 0" was pressed, that reset needs to stick for these
+// procedural colors too, even ones never seen before - otherwise switching
+// to a new draw would regenerate them at their old hash-based rating and
+// the reset would silently not hold. eloResetActive makes every
+// newly-generated color start at 0 instead, until real matches move it.
+// Starts true so a fresh page load and a post-reset state behave the same
+// way: every team, curated or procedural, is created with 0 Elo.
+let eloResetActive = true;
+function eloFromIndex(i) { return eloResetActive ? 0 : 300 + (hashInt(i) % 1701); }
+
+function gauntletTeamAt(index) {
+  if (curatedByIndex[index]) return curatedByIndex[index];
+  const hex = hexFromIndex(index);
+  return { name: hex, hex, elo: eloFromIndex(index), gauntletTemp: true };
+}
+function randomHexIndex() { return Math.floor(Math.random() * 16777216); }
+
+// Builds the team pool for an interactive (group + bracket) tournament.
+// The curated list only has 148 named colors, so once a tournament needs
+// more teams than that, we extend into the full 16,777,216-color hex space
+// using the same procedural generator Gauntlet mode uses - "Ranked" merges
+// curated + a large sampled candidate set and takes the true top N by Elo;
+// "Friendly" draws N unique random hex colors directly.
+function buildPool(n, mode) {
+  if (n <= masterPool.length) {
+    return mode === "friendly"
+      ? shuffle(masterPool.slice()).slice(0, n)
+      : masterPool.slice().sort((a, b) => b.elo - a.elo).slice(0, n);
+  }
+
+  if (mode === "friendly") {
+    const seen = new Set();
+    const chosen = [];
+    while (chosen.length < n) {
+      const idx = randomHexIndex();
+      if (seen.has(idx)) continue;
+      seen.add(idx);
+      chosen.push(gauntletTeamAt(idx));
+    }
+    return shuffle(chosen);
+  }
+
+  // Ranked: sample a generous candidate set on top of the curated pool, then
+  // take the genuine top N by Elo from that combined set.
+  const seen = new Set();
+  masterPool.forEach(t => seen.add(parseInt(t.hex.slice(1), 16)));
+  const candidates = masterPool.slice();
+  const sampleTarget = candidates.length + Math.max(n * 4, 4000);
+  while (candidates.length < sampleTarget) {
+    const idx = randomHexIndex();
+    if (seen.has(idx)) continue;
+    seen.add(idx);
+    candidates.push(gauntletTeamAt(idx));
+  }
+  return candidates.sort((a, b) => b.elo - a.elo).slice(0, n);
+}
+
+let teamsByName = new Map();
+// Teams grouped by group name, kept in sync alongside teamsByName. Using
+// this instead of `teams.filter(t => t.group === g)` avoids an O(n) scan
+// of the whole team list for every one of the n/4 groups (an O(n^2) blowup
+// that made anything above a couple thousand teams hang the page).
+let teamsByGroup = new Map();
+function byName(n) { return teamsByName.get(n); }
+function expected(ra, rb) { return 1 / (1 + Math.pow(10, (rb - ra) / 400)); }
+function movMultiplier(diff) {
+  if (diff <= 1) return 1;
+  if (diff === 2) return 1.5;
+  return (11 + diff) / 8;
+}
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function playMatch(a, b, K, allowDraw = true) {
+  const ea = expected(a.elo, b.elo);
+  const r = Math.random();
+  const drawChance = allowDraw ? 0.24 : 0;
+  let sa, ga, gb;
+  if (r < ea - drawChance / 2) {
+    sa = 1; ga = Math.floor(Math.random() * 4) + 1; gb = Math.floor(Math.random() * ga);
+  } else if (r > ea + drawChance / 2) {
+    sa = 0; gb = Math.floor(Math.random() * 4) + 1; ga = Math.floor(Math.random() * gb);
+  } else {
+    sa = 0.5; ga = gb = Math.floor(Math.random() * 3);
+  }
+  if (!allowDraw && ga === gb) return playMatch(a, b, K, allowDraw);
+  const mov = movMultiplier(Math.abs(ga - gb));
+  const delta = Math.round(K * mov * (sa - ea));
+  // Capture before/after Elo for both teams at the moment this match is
+  // played, and store it on the result itself. team.elo keeps moving as
+  // later matches are played, so this is the only reliable record of what
+  // the rating was right before and right after this particular match.
+  const eloBeforeA = a.elo, eloBeforeB = b.elo;
+  a.elo += delta; b.elo -= delta;
+  const eloAfterA = a.elo, eloAfterB = b.elo;
+  a.gf += ga; a.ga += gb; b.gf += gb; b.ga += ga;
+  if (sa === 1) { a.w++; b.l++; a.pts += 3; }
+  else if (sa === 0) { b.w++; a.l++; b.pts += 3; }
+  else { a.d++; b.d++; a.pts += 1; b.pts += 1; }
+  return {
+    a: a.name, b: b.name, ga, gb, deltaA: delta, deltaB: -delta, mov,
+    eloBeforeA, eloBeforeB, eloAfterA, eloAfterB
+  };
+}
+
+function fixturesFor(group) {
+  const g = teamsByGroup.get(group) || [];
+  const pairs = [];
+  for (let i = 0; i < g.length; i++)
+    for (let j = i + 1; j < g.length; j++)
+      pairs.push([g[i].name, g[j].name]);
+  return pairs;
+}
+
+function seedOrder(n) {
+  if (n === 1) return [1];
+  const prev = seedOrder(n / 2);
+  const res = [];
+  prev.forEach(s => { res.push(s); res.push(n + 1 - s); });
+  return res;
+}
+
+function roundName(size) {
+  if (size === 2) return "Final";
+  if (size === 4) return "Semifinal";
+  if (size === 8) return "Quarterfinal";
+  return `Round of ${size}`;
+}
+
+function updateNote(mode, n) {
+  const note = document.getElementById("rating-note");
+  if (mode === "friendly") {
+    note.textContent = `Friendly draw: ${n} colors picked completely at random from a pool of ${masterPool.length}. No seeding by strength \u2014 anyone could win. Elo still updates behind the scenes but stays hidden unless you open the rankings panel.`;
+  } else {
+    note.textContent = `Ranked draw: the top ${n} colors by hidden Elo rating, from a pool of ${masterPool.length}. Favorites and underdogs exist, but ratings stay hidden unless you open the rankings panel.`;
+  }
+}
+
+// --- Gauntlet mode: instant simulation for team counts above INTERACTIVE_MAX ---
+// A real single-elimination bracket of n teams has n-1 total matches, but
+// any ONE team (including the eventual champion) only ever plays log2(n) of
+// them - one per round. So instead of the wrong "king of the hill" approach
+// (which would force the champion to survive n-1 *consecutive* matches, an
+// impossible ask that makes even huge favorites lose almost immediately),
+// we simulate just the champion's real path: one match per round.
+// Each round's opponent is approximated as the strongest of many random
+// contenders, standing in for "whoever would have emerged from that side of
+// the draw" after their own sub-bracket - without us having to materialize
+// millions of surrounding matches that nobody could see anyway.
+function setupGauntlet(n, mode) {
+  updateNote(mode, n);
+  const rounds = Math.round(Math.log2(n));
+  const wrap = document.getElementById("stage-gauntlet");
+  wrap.classList.remove("hidden");
+  wrap.innerHTML = `
+    <div class="gauntlet-note">Gauntlet mode simulates this instantly instead of rendering a bracket: a real knockout of ${n.toLocaleString()} teams has ${(n - 1).toLocaleString()} total matches, but the eventual champion only ever plays ${rounds} of them (one per round) \u2014 so that's what we simulate, with each round's opponent standing in for whoever would have emerged from that side of the draw.</div>
+    <div class="stage-controls"><button onclick="runGauntlet(${n}, '${mode}')">Run the bracket (${rounds} rounds to the title)</button></div>`;
+}
+
+// Approximates "the strongest team that would have survived a random
+// sub-bracket of size k" by sampling up to SAMPLE_CAP random contenders and
+// taking the best - a fair stand-in for full recursive simulation, since a
+// sub-bracket's eventual winner is very likely one of its higher-rated
+// entrants, and sampling converges to the same tendency as k grows.
+const GAUNTLET_SAMPLE_CAP = 4000;
+function strongestOfPool(k) {
+  const samples = Math.min(k, GAUNTLET_SAMPLE_CAP);
+  let best = null;
+  for (let s = 0; s < samples; s++) {
+    const t = gauntletTeamAt(randomHexIndex());
+    if (!best || t.elo > best.elo) best = t;
+  }
+  return best;
+}
+
+function runGauntlet(n, mode) {
+  const wrap = document.getElementById("stage-gauntlet");
+  const rounds = Math.round(Math.log2(n));
+  wrap.innerHTML = `<div class="gauntlet-status">Simulating ${rounds} rounds\u2026</div>`;
+
+  requestAnimationFrame(() => setTimeout(() => {
+    const t0 = performance.now();
+    let champion = mode === "ranked"
+      ? masterPool.slice().sort((a, b) => b.elo - a.elo)[0]
+      : gauntletTeamAt(randomHexIndex());
+
+    const path = [];
+    let roundsWon = 0;
+    let eliminatedAtRound = null;
+
+    for (let r = 0; r < rounds; r++) {
+      const poolSize = Math.pow(2, r); // teams the opponent effectively represents
+      const opponent = strongestOfPool(poolSize);
+      const res = playMatch(champion, opponent, 40, false);
+      const champWon = res.winner === champion.name;
+      path.push({
+        round: r + 1,
+        champName: champion.name, champHex: champion.hex,
+        oppName: opponent.name, oppHex: opponent.hex,
+        ga: res.ga, gb: res.gb, champWon, poolSize
+      });
+      if (champWon) { roundsWon++; }
+      else { eliminatedAtRound = r + 1; champion = opponent; }
+    }
+
+    const elapsed = Math.round(performance.now() - t0);
+    renderGauntletResult(n, rounds, champion, path, elapsed, roundsWon, eliminatedAtRound);
+  }, 20));
+}
+
+function renderGauntletResult(n, rounds, champion, path, elapsedMs, roundsWon, eliminatedAtRound) {
+  const wrap = document.getElementById("stage-gauntlet");
+  const rows = path.map(p => `
+    <div class="fixture-row">
+      <div class="fixture-team">Round ${p.round} <span style="color:#bbb;">(vs. best of ~${p.poolSize.toLocaleString()})</span></div>
+      <div class="fixture-team champ-side">${colorBadge({ hex: p.champHex })} ${p.champName}</div>
+      <div class="fixture-score"><span>${p.ga}</span><span class="dash">-</span><span>${p.gb}</span></div>
+      <div class="fixture-team right">${p.oppName} ${colorBadge({ hex: p.oppHex })}</div>
+    </div>`).join("");
+
+  const resultLine = eliminatedAtRound
+    ? `Fell in round ${eliminatedAtRound} of ${rounds} after a ${roundsWon}-round run \u2014 the eventual winner continued from there.`
+    : `Won all ${rounds} rounds to take the title.`;
+
+  wrap.innerHTML = `
+    <div class="gauntlet-status">Simulated ${rounds} rounds (standing in for a ${n.toLocaleString()}-team, ${(n - 1).toLocaleString()}-match bracket) in ${elapsedMs.toLocaleString()}ms.</div>
+    <div class="matches-label">Path</div>
+    <div class="gauntlet-path">${rows}</div>`;
+
+  if (eliminatedAtRound) {
+    // The favorite we tracked lost partway through - it's not the champion,
+    // but "champion" here still names the last winner we simulated, which is
+    // an honest representative outcome of that branch of the bracket.
+    showChampion(champion, `${resultLine} Champion shown is a plausible eventual winner from a bracket this size, not a guaranteed exact outcome.`);
+  } else {
+    showChampion(champion, `Won a simulated ${n.toLocaleString()}-team knockout bracket in ${rounds} rounds.`);
+  }
+}
+
+// Spreadsheet-style group labels: A, B, ... Z, AA, AB, ... so group counts
+// above 26 (e.g. the 32 groups needed for a 128-team ranked draw) don't get
+// silently truncated to the first 26 letters (which used to drop the last
+// several groups' teams from the tournament entirely and desync the
+// knockout bracket size).
+function groupLabel(i) {
+  let s = "", n = i + 1;
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    s = String.fromCharCode(65 + rem) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+function setup() {
+  const selected = parseInt(document.getElementById("team-count").value);
+  const mode = document.getElementById("tournament-mode").value;
+  currentMode = mode;
+  if (!curatedByIndex) buildCuratedIndex();
+
+  document.getElementById("champion").classList.add("hidden");
+  document.getElementById("stage-groups").classList.add("hidden");
+  document.getElementById("stage-knockout").classList.add("hidden");
+  document.getElementById("stage-gauntlet").classList.add("hidden");
+
+  // Every team count - including the large ones above 2,048 - runs through
+  // the same real group-stage + knockout-bracket flow, just scaled up.
+  const n = selected;
+
+  const numGroups = n / 4;
+  groupNames = Array.from({ length: numGroups }, (_, i) => groupLabel(i));
+
+  const pool = buildPool(n, mode);
+
+  teams = pool.map(t => {
+    t.pts = 0; t.gf = 0; t.ga = 0; t.w = 0; t.d = 0; t.l = 0;
+    t.startElo = t.elo;
+    t.group = null;
+    return t;
+  });
+  teams.forEach((t, i) => { t.group = groupNames[i % numGroups]; });
+  teamsByName = new Map(teams.map(t => [t.name, t]));
+  teamsByGroup = new Map();
+  teams.forEach(t => {
+    if (!teamsByGroup.has(t.group)) teamsByGroup.set(t.group, []);
+    teamsByGroup.get(t.group).push(t);
+  });
+
+  allFixtures = [];
+  groupNames.forEach(g => allFixtures.push(...fixturesFor(g)));
+  playedMap = {};
+  bracket = [];
+  bronzeMatch = null;
+  matchCounter = 0;
+  groupsRenderedCount = Math.min(GROUP_PAGE_SIZE, groupNames.length);
+
+  document.getElementById("stage-groups").classList.remove("hidden");
+  updateNote(mode, n);
+  renderGroups();
+  updateRankingsIfOpen();
+}
+
+function fixtureKey(an, bn) { return an + "__" + bn; }
+
+function simulateFixture(an, bn) {
+  const res = playMatch(byName(an), byName(bn), 35);
+  playedMap[fixtureKey(an, bn)] = res;
+  renderGroups();
+  updateRankingsIfOpen();
+}
+
+function playAllGroups() {
+  allFixtures.forEach(([an, bn]) => {
+    if (!playedMap[fixtureKey(an, bn)]) {
+      const res = playMatch(byName(an), byName(bn), 35);
+      playedMap[fixtureKey(an, bn)] = res;
+    }
+  });
+  renderGroups();
+  updateRankingsIfOpen();
+}
+
+let rankingsOpen = false;
+function toggleRankings() {
+  rankingsOpen = !rankingsOpen;
+  const panel = document.getElementById("rankings-panel");
+  const btn = document.getElementById("rankings-btn");
+  panel.classList.toggle("hidden", !rankingsOpen);
+  btn.textContent = rankingsOpen ? "Hide Elo rankings" : "Show Elo rankings";
+  if (rankingsOpen) renderRankings();
+}
+
+function updateRankingsIfOpen() {
+  if (rankingsOpen) renderRankings();
+}
+
+// Each knockout match card shows both teams' current Elo right before it's
+// played. This panel is still the only place to see the *full sorted* list
+// with post-match deltas, and it stays opt-in via the toggle button.
+function renderRankings() {
+  const panel = document.getElementById("rankings-panel");
+  const sorted = teams.slice().sort((a, b) => b.elo - a.elo);
+  const rows = sorted.map((t, i) => {
+    const delta = Math.round(t.elo) - t.startElo;
+    const deltaStr = delta === 0 ? "\u2014" : (delta > 0 ? "+" + delta : delta);
+    const deltaColor = delta > 0 ? "#1a7f37" : delta < 0 ? "#cf222e" : "#999";
+    return `<div class="rank-row">
+      <span class="rank-num">${i + 1}</span>
+      ${colorBadge(t)}
+      <span class="rank-name">${t.name}</span>
+      <span class="rank-hex">${t.hex}</span>
+      <span class="rank-elo">${Math.round(t.elo)}</span>
+      <span class="rank-delta" style="color:${deltaColor};">${deltaStr}</span>
+    </div>`;
+  }).join("");
+  panel.innerHTML = `<h2>Elo rankings (${teams.length} in this tournament)</h2>
+    <div class="panel-note">Full sorted list with this tournament's rating changes.</div>${rows}`;
+}
+
+function resetEloToZero() {
+  // Persist the reset for any procedurally-generated colors not yet seen,
+  // so switching modes or drawing a fresh set of large-tournament teams
+  // right after a reset doesn't quietly bring back their old hash-based
+  // starting ratings.
+  eloResetActive = true;
+  // Reset every color in the curated 148-team master pool, whether or not
+  // it's part of the currently selected tournament - this is the
+  // persistent store that future tournaments draw their starting Elo from.
+  masterPool.forEach(t => { t.elo = 0; t.startElo = 0; });
+  // Above 148 teams, the pool includes procedurally-generated colors that
+  // live only in the current `teams` array (not masterPool), so resetting
+  // masterPool alone missed them - their Elo stayed non-zero. Reset every
+  // team actually in play directly.
+  teams.forEach(t => { t.elo = 0; t.startElo = 0; });
+
+  const knockoutVisible = !document.getElementById("stage-knockout").classList.contains("hidden");
+  if (knockoutVisible) {
+    renderKnockout();
+  } else {
+    renderGroups();
+  }
+  updateRankingsIfOpen();
+
+  const status = document.getElementById("reset-status");
+  status.textContent = "All Elo ratings set to 0.";
+  setTimeout(() => { status.textContent = ""; }, 3000);
+}
+
+function renderGroups() {
+  const el = document.getElementById("stage-groups");
+  const visibleGroupNames = groupNames.slice(0, groupsRenderedCount);
+  const cardsHtml = visibleGroupNames.map(g => {
+    const sorted = (teamsByGroup.get(g) || []).slice()
+      .sort((x, y) => y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.elo - x.elo);
+    const rows = sorted.map((t, i) => `
+      <tr class="${i < 2 ? "qualified" : "not-qualified"}">
+        <td class="team-cell">${colorBadge(t)} ${t.name}</td>
+        <td>${t.w + t.d + t.l}</td><td>${t.w}</td><td>${t.d}</td><td>${t.l}</td>
+        <td>${t.gf}</td><td>${t.ga}</td><td>${t.gf - t.ga >= 0 ? "+" : ""}${t.gf - t.ga}</td>
+        <td><b>${t.pts}</b></td>
+      </tr>`).join("");
+
+    const fixtures = fixturesFor(g).map(([an, bn]) => {
+      const a = byName(an), b = byName(bn);
+      const res = playedMap[fixtureKey(an, bn)];
+      const scoreHtml = res
+        ? `<span>${res.ga}</span><span class="dash">-</span><span>${res.gb}</span>`
+        : `<span class="dash">-</span><span class="dash">-</span><span class="dash">-</span>`;
+      return `<div class="fixture-row">
+        <div class="fixture-team">${colorBadge(a)} ${a.name}</div>
+        <div class="fixture-score">${scoreHtml}</div>
+        <div class="fixture-team right">${b.name} ${colorBadge(b)}</div>
+        ${res ? `` : `<button class="fixture-sim" onclick="simulateFixture('${an}','${bn}')">Simulate</button>`}
+      </div>`;
+    }).join("");
+
+    return `<div class="group-card">
+      <h2>Group ${g}</h2>
+      <table class="standings">
+        <tr><th style="text-align:left;">Team</th><th>MP</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>GD</th><th>Pts</th></tr>
+        ${rows}
+      </table>
+      <div class="matches-label">Matches</div>
+      ${fixtures}
+    </div>`;
+  }).join("");
+
+  const remaining = allFixtures.filter(([an, bn]) => !playedMap[fixtureKey(an, bn)]).length;
+  const moreGroupsToLoad = groupNames.length - groupsRenderedCount;
+  el.innerHTML = `<div class="groups-grid">${cardsHtml}</div>`
+    + (moreGroupsToLoad > 0
+        ? `<div class="stage-controls"><button onclick="loadMoreGroups()">Load ${Math.min(GROUP_PAGE_SIZE, moreGroupsToLoad)} more groups (${moreGroupsToLoad} left to show)</button></div>`
+        : "")
+    + (remaining > 0
+        ? `<div class="stage-controls"><button onclick="playAllGroups()">Auto-play rest of groups (${remaining} left)</button></div>`
+        : `<div class="stage-controls"><button onclick="startKnockout()">Advance to knockouts</button></div>`);
+}
+
+function loadMoreGroups() {
+  groupsRenderedCount = Math.min(groupsRenderedCount + GROUP_PAGE_SIZE, groupNames.length);
+  renderGroups();
+}
+
+function startKnockout() {
+  document.getElementById("stage-groups").classList.add("hidden");
+  document.getElementById("stage-knockout").classList.remove("hidden");
+
+  const winners = [], runnersUp = [];
+  groupNames.forEach(g => {
+    const sorted = (teamsByGroup.get(g) || []).slice()
+      .sort((x, y) => y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.elo - x.elo);
+    winners.push(sorted[0]);
+    runnersUp.push(sorted[1]);
+  });
+  winners.sort((a, b) => b.elo - a.elo);
+  runnersUp.sort((a, b) => b.elo - a.elo);
+  const seeded = [...winners, ...runnersUp];
+
+  const qualifiers = seeded.length;
+  const order = seedOrder(qualifiers);
+  const firstRoundNames = order.map(seed => seeded[seed - 1].name);
+
+  bracket = [];
+  bronzeMatch = null;
+  matchCounter = 0;
+  let size = qualifiers;
+  let roundIdx = 0;
+  while (size >= 2) {
+    const numMatches = size / 2;
+    const pairs = roundIdx === 0
+      ? Array.from({ length: numMatches }, (_, i) => [firstRoundNames[i * 2], firstRoundNames[i * 2 + 1]])
+      : Array(numMatches).fill(null);
+    const nums = Array.from({ length: numMatches }, () => ++matchCounter);
+    bracket.push({ name: roundName(size), pairs, results: Array(numMatches).fill(null), nums });
+    size /= 2;
+    roundIdx++;
+  }
+  if (bracket.length >= 2) {
+    bronzeMatch = { pair: null, result: null, num: ++matchCounter };
+  }
+  currentRoundIndex = 0;
+  renderKnockout();
+}
+
+// Renders a single bracket match card. Handles THREE states per slot:
+// 1. pair is null entirely (round not reached yet)
+// 2. pair exists but a slot is still null (e.g. bronze match waiting on the
+//    second semifinal loser) - this used to crash the whole knockout stage
+//    because colorBadge() was called on an undefined team.
+// 3. both slots filled, with or without a result yet.
+// `id` gives the card a stable DOM id so later updates can replace just this
+// one card instead of rebuilding the whole bracket's HTML on every match.
+// Each team's current Elo is shown right up until the match is simulated,
+// at which point the score replaces it.
+function matchCardHtml(pair, result, key, num, id) {
+  const an = pair ? pair[0] : null;
+  const bn = pair ? pair[1] : null;
+  const a = an ? byName(an) : null;
+  const b = bn ? byName(bn) : null;
+
+  const rowFor = (team, isWinner, isLoser, score, eloBefore, eloAfter) => {
+    if (!team) {
+      return `<div class="match-team-row tbd"><span class="tname">Awaiting winner</span></div>`;
+    }
+    const cls = isWinner ? "winner" : isLoser ? "loser" : "";
+    const eloHtml = eloAfter !== undefined
+      ? `<span class="pre-elo">${Math.round(eloBefore)} &rarr; ${Math.round(eloAfter)}</span>`
+      : `<span class="pre-elo">${Math.round(eloBefore)}</span>`;
+    const scoreHtml = score !== undefined ? `<span>${score}</span>` : "";
+    return `<div class="match-team-row ${cls}"><span class="tname">${colorBadge(team)} ${team.name}</span>${eloHtml}${scoreHtml}</div>`;
+  };
+
+  if (result) {
+    return `<div class="match-card" id="${id}">
+      <div class="match-num">Match ${num}</div>
+      ${rowFor(a, result.winner === an, result.winner !== an, result.ga, result.eloBeforeA, result.eloAfterA)}
+      ${rowFor(b, result.winner === bn, result.winner !== bn, result.gb, result.eloBeforeB, result.eloAfterB)}
+    </div>`;
+  }
+
+  return `<div class="match-card" id="${id}">
+    <div class="match-num">Match ${num}</div>
+    ${rowFor(a, false, false, undefined, a ? a.elo : undefined)}
+    ${rowFor(b, false, false, undefined, b ? b.elo : undefined)}
+    ${a && b ? `<button onclick="playKnockout('${key}')">Simulate</button>` : ""}
+  </div>`;
+}
+
+// Replaces just one match card's DOM node in place, instead of rebuilding
+// every card in the bracket. This is what lets larger interactive brackets
+// (hundreds of teams) stay responsive - the old version rebuilt the entire
+// bracket's HTML string on every single match, which scaled badly. Kept in
+// sync regardless of which view is showing; it's a harmless no-op if the
+// card isn't currently in the DOM (e.g. round view showing a different round).
+function updateCardDOM(id, pair, result, key, num) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.outerHTML = matchCardHtml(pair, result, key, num, id);
+}
+
+// Two ways to look at the bracket:
+// - "round": one round's matches at a time, stepping forward as you go -
+//   easier to follow when there are a lot of matches per round.
+// - "tree": the classic full bracket with connecting lines, all rounds
+//   visible at once.
+let knockoutView = "round";
+let currentRoundIndex = 0;
+
+function renderKnockout() {
+  if (knockoutView === "round") renderRoundView();
+  else renderFullBracket();
+}
+
+function setKnockoutView(view) {
+  knockoutView = view;
+  renderKnockout();
+}
+
+function viewToggleHtml() {
+  return `<div class="view-toggle">
+    <button class="${knockoutView === "round" ? "active" : ""}" onclick="setKnockoutView('round')">By round</button>
+    <button class="${knockoutView === "tree" ? "active" : ""}" onclick="setKnockoutView('tree')">Full bracket</button>
+  </div>`;
+}
+
+function renderRoundView() {
+  const wrap = document.getElementById("stage-knockout");
+  const ri = currentRoundIndex;
+  const round = bracket[ri];
+  const isLastRound = ri === bracket.length - 1;
+
+  let cardsHtml = round.pairs.map((pair, mi) =>
+    matchCardHtml(pair, round.results[mi], `${ri}-${mi}`, round.nums[mi], `card-${ri}-${mi}`)
+  ).join("");
+
+  let bronzeHtml = "";
+  if (isLastRound && bronzeMatch) {
+    bronzeHtml = `<div class="bronze-label">Bronze final</div>${matchCardHtml(bronzeMatch.pair, bronzeMatch.result, "bronze", bronzeMatch.num, "card-bronze")}`;
+  }
+
+  const roundMatchesDone = round.results.every(r => r);
+  const bronzeDone = !isLastRound || !bronzeMatch || bronzeMatch.result;
+  const roundFullyDone = roundMatchesDone && bronzeDone;
+  const tournamentDone = bracket[bracket.length - 1].results.every(r => r) && (!bronzeMatch || bronzeMatch.result);
+
+  const nav = `<div class="round-nav">
+    <button onclick="prevRound()" ${ri === 0 ? "disabled" : ""}>&larr; Prev</button>
+    <div class="round-nav-label">${round.name} <span class="round-nav-sub">Round ${ri + 1} of ${bracket.length}</span></div>
+    <button onclick="nextRound()" ${(!roundFullyDone || ri === bracket.length - 1) ? "disabled" : ""}>Next &rarr;</button>
+  </div>`;
+
+  wrap.innerHTML = `${viewToggleHtml()}${nav}
+    <div class="round-view-grid">${cardsHtml}</div>
+    ${bronzeHtml}
+    <div class="stage-controls">
+      ${!roundFullyDone ? `<button onclick="autoPlayRound(${ri})">Auto-play this round</button>` : ""}
+      ${!tournamentDone ? `<button onclick="playAllKnockout()">Auto-play to champion</button>` : ""}
+    </div>`;
+}
+
+function nextRound() {
+  if (currentRoundIndex < bracket.length - 1) currentRoundIndex++;
+  renderRoundView();
+}
+function prevRound() {
+  if (currentRoundIndex > 0) currentRoundIndex--;
+  renderRoundView();
+}
+
+function autoPlayRound(ri) {
+  const round = bracket[ri];
+  round.pairs.forEach((pair, mi) => {
+    if (pair && !round.results[mi]) playKnockout(`${ri}-${mi}`, true);
+  });
+  const isLastRound = ri === bracket.length - 1;
+  if (isLastRound && bronzeMatch && bronzeMatch.pair && bronzeMatch.pair[0] && bronzeMatch.pair[1] && !bronzeMatch.result) {
+    playKnockout("bronze", true);
+  }
+  renderRoundView();
+}
+
+function renderFullBracket() {
+  const wrap = document.getElementById("stage-knockout");
+  let cols = "";
+  bracket.forEach((round, ri) => {
+    const isLast = ri === bracket.length - 1;
+    let colHtml = `<div class="round-title">${round.name}</div>`;
+    round.pairs.forEach((pair, mi) => {
+      colHtml += matchCardHtml(pair, round.results[mi], `${ri}-${mi}`, round.nums[mi], `card-${ri}-${mi}`);
+    });
+    if (isLast && bronzeMatch) {
+      colHtml += `<div class="bronze-label">Bronze final</div>`;
+      colHtml += matchCardHtml(bronzeMatch.pair, bronzeMatch.result, `bronze`, bronzeMatch.num, `card-bronze`);
+    }
+    cols += `<div class="round-col" id="round-col-${ri}">${colHtml}</div>`;
+  });
+
+  const allDone = bracket[bracket.length - 1].results.every(r => r) && (!bronzeMatch || bronzeMatch.result);
+  wrap.innerHTML = `${viewToggleHtml()}<div id="bracket-wrap"><div id="bracket-container">
+      <svg class="connectors" id="connectors"></svg>
+      ${cols}
+    </div></div>
+    ${!allDone ? `<div class="stage-controls"><button onclick="playAllKnockout()">Auto-play to champion</button></div>` : ""}`;
+
+  requestAnimationFrame(drawConnectors);
+}
+
+function drawConnectors() {
+  const container = document.getElementById("bracket-container");
+  const svg = document.getElementById("connectors");
+  if (!container || !svg) return;
+  const cRect = container.getBoundingClientRect();
+  svg.setAttribute("width", cRect.width);
+  svg.setAttribute("height", cRect.height);
+  let paths = "";
+
+  for (let ri = 0; ri < bracket.length - 1; ri++) {
+    const cards = document.querySelectorAll(`#round-col-${ri} .match-card`);
+    const nextCards = document.querySelectorAll(`#round-col-${ri + 1} .match-card`);
+    cards.forEach((card, i) => {
+      const targetIdx = Math.floor(i / 2);
+      const target = nextCards[targetIdx];
+      if (!target) return;
+      const r1 = card.getBoundingClientRect();
+      const r2 = target.getBoundingClientRect();
+      const x1 = r1.right - cRect.left, y1 = r1.top + r1.height / 2 - cRect.top;
+      const x2 = r2.left - cRect.left, y2 = r2.top + r2.height / 2 - cRect.top;
+      const xMid = (x1 + x2) / 2;
+      paths += `<path d="M${x1},${y1} H${xMid} V${y2} H${x2}" fill="none" stroke="#ccc" stroke-width="1.5" />`;
+    });
+  }
+  svg.innerHTML = paths;
+}
+
+// `batch` is true during auto-play: skip the per-match re-render (round view
+// rebuild, or tree view's connector redraw) and let the caller do one pass
+// at the end instead.
+function playKnockout(key, batch) {
+  if (key === "bronze") {
+    const [an, bn] = bronzeMatch.pair;
+    const res = playMatch(byName(an), byName(bn), 40, false);
+    bronzeMatch.result = {
+      ga: res.ga, gb: res.gb, winner: res.ga > res.gb ? an : bn,
+      eloBeforeA: res.eloBeforeA, eloBeforeB: res.eloBeforeB,
+      eloAfterA: res.eloAfterA, eloAfterB: res.eloAfterB
+    };
+    updateCardDOM("card-bronze", bronzeMatch.pair, bronzeMatch.result, "bronze", bronzeMatch.num);
+    if (!batch) {
+      if (knockoutView === "round") renderRoundView();
+      else { requestAnimationFrame(drawConnectors); refreshAutoplayControl(); }
+    }
+    checkChampion();
+    updateRankingsIfOpen();
+    return;
+  }
+  const [ri, mi] = key.split("-").map(Number);
+  const round = bracket[ri];
+  const [an, bn] = round.pairs[mi];
+  const res = playMatch(byName(an), byName(bn), 45, false);
+  const winner = res.ga > res.gb ? an : bn;
+  const loser = res.ga > res.gb ? bn : an;
+  round.results[mi] = {
+    ga: res.ga, gb: res.gb, winner,
+    eloBeforeA: res.eloBeforeA, eloBeforeB: res.eloBeforeB,
+    eloAfterA: res.eloAfterA, eloAfterB: res.eloAfterB
+  };
+  updateCardDOM(`card-${ri}-${mi}`, round.pairs[mi], round.results[mi], key, round.nums[mi]);
+
+  if (round.results.every(r => r) && ri + 1 < bracket.length) {
+    const next = bracket[ri + 1];
+    for (let i = 0; i < next.pairs.length; i++) {
+      next.pairs[i] = [round.results[i * 2].winner, round.results[i * 2 + 1].winner];
+      updateCardDOM(`card-${ri + 1}-${i}`, next.pairs[i], next.results[i], `${ri + 1}-${i}`, next.nums[i]);
+    }
+  }
+
+  const isSemifinal = ri === bracket.length - 2;
+  if (isSemifinal && bronzeMatch) {
+    if (!bronzeMatch.pair) bronzeMatch.pair = [loser, null];
+    else bronzeMatch.pair[1] = loser;
+    updateCardDOM("card-bronze", bronzeMatch.pair, bronzeMatch.result, "bronze", bronzeMatch.num);
+  }
+
+  if (!batch) {
+    if (knockoutView === "round") renderRoundView();
+    else { requestAnimationFrame(drawConnectors); refreshAutoplayControl(); }
+  }
+  checkChampion();
+  updateRankingsIfOpen();
+}
+
+// Swaps the "Auto-play to champion" button out once everything's decided,
+// without touching any of the (potentially hundreds of) match cards.
+// Only relevant to tree view - round view rebuilds its whole (small) control
+// bar on every render anyway.
+function refreshAutoplayControl() {
+  const wrap = document.getElementById("stage-knockout");
+  const controls = wrap.querySelector(".stage-controls");
+  const allDone = bracket[bracket.length - 1].results.every(r => r) && (!bronzeMatch || bronzeMatch.result);
+  if (allDone && controls) controls.remove();
+}
+
+function checkChampion() {
+  const finalRound = bracket[bracket.length - 1];
+  if (finalRound.results.every(r => r) && (!bronzeMatch || bronzeMatch.result)) {
+    showChampion(byName(finalRound.results[0].winner));
+  }
+}
+
+function playAllKnockout() {
+  for (let ri = 0; ri < bracket.length; ri++) {
+    for (let mi = 0; mi < bracket[ri].pairs.length; mi++) {
+      if (!bracket[ri].results[mi] && bracket[ri].pairs[mi]) {
+        playKnockout(`${ri}-${mi}`, true);
+      }
+    }
+  }
+  if (bronzeMatch && bronzeMatch.pair && bronzeMatch.pair[0] && bronzeMatch.pair[1] && !bronzeMatch.result) {
+    playKnockout("bronze", true);
+  }
+  if (knockoutView === "round") {
+    currentRoundIndex = bracket.length - 1;
+    renderRoundView();
+  } else {
+    requestAnimationFrame(drawConnectors);
+    refreshAutoplayControl();
+  }
+}
+
+function showChampion(team, subtitleOverride) {
+  document.getElementById("stage-gauntlet").classList.add("hidden");
+  const el = document.getElementById("champion");
+  el.classList.remove("hidden");
+  el.innerHTML = `
+    <div class="label">World champion</div>
+    <div class="name">${colorBadge(team)} ${team.name}</div>
+    <div class="sub">${subtitleOverride || "Crowned by simulation \u2014 open Elo rankings to see how the ratings shifted."}</div>`;
+}
+
+setup();
+</script>
+</body>
+</html>
